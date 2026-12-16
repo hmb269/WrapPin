@@ -1,7 +1,7 @@
 name: Build IPA
 
-# Builds the unsigned Standard (SideStore) IPA on a GitHub-hosted Mac and
-# publishes it as a GitHub Release, so no local Xcode is needed.
+# Builds the unsigned Standard and Tunnel IPAs on a GitHub-hosted Mac and
+# publishes them as a GitHub Release, so no local Xcode is needed.
 # Runs on every push to the custom branch, or manually from the Actions tab.
 
 on:
@@ -47,14 +47,15 @@ jobs:
             WrapPin/Models/SessionRecoveryRecord.swift -o "$RUNNER_TEMP/check-coordinates"
           "$RUNNER_TEMP/check-coordinates"
 
-      - name: Build unsigned IPA
+      - name: Build unsigned IPAs
         run: |
-          OUTPUT_DIR="$RUNNER_TEMP/out" zsh scripts/package-ipa.sh standard
+          OUTPUT_DIR="$RUNNER_TEMP/out" zsh scripts/package-ipa.sh all
           # Also repack with Info-ZIP for signing apps whose ZIP reader rejects ditto's layout.
-          IPA="$(ls "$RUNNER_TEMP"/out/*-unsigned.ipa | head -n 1)"
-          mkdir -p "$RUNNER_TEMP/repack"
-          (cd "$RUNNER_TEMP/repack" && unzip -q "$IPA" && zip -qr -X -y "${IPA%-unsigned.ipa}-compat.ipa" Payload)
-          unzip -tq "${IPA%-unsigned.ipa}-compat.ipa"
+          for IPA in "$RUNNER_TEMP"/out/*-unsigned.ipa; do
+            rm -rf "$RUNNER_TEMP/repack" && mkdir -p "$RUNNER_TEMP/repack"
+            (cd "$RUNNER_TEMP/repack" && unzip -q "$IPA" && zip -qr -X -y "${IPA%-unsigned.ipa}-compat.ipa" Payload)
+            unzip -tq "${IPA%-unsigned.ipa}-compat.ipa"
+          done
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v5
@@ -69,26 +70,22 @@ jobs:
           VERSION="$(sed -n 's/^MARKETING_VERSION[[:space:]]*=[[:space:]]*//p' Configuration/Version.xcconfig | tail -n 1)"
           BUILD="$(sed -n 's/^CURRENT_PROJECT_VERSION[[:space:]]*=[[:space:]]*//p' Configuration/Version.xcconfig | tail -n 1)"
           TAG="v${VERSION}"
-          IPA="$(ls "$RUNNER_TEMP"/out/*-unsigned.ipa | head -n 1)"
-          COMPAT="${IPA%-unsigned.ipa}-compat.ipa"
-          SHA="$(shasum -a 256 "$IPA" | cut -d ' ' -f 1)"
-          COMPAT_SHA="$(shasum -a 256 "$COMPAT" | cut -d ' ' -f 1)"
           {
             echo "自用版 WrapPin ${VERSION}（Build ${BUILD}），基于 suversal/WrapPin。"
             echo
             echo "新增：Quantumult X 隧道选项、快捷指令、从地图链接开始模拟、收藏导入导出、定时恢复真实位置。"
             echo
-            echo "安装：下载下面的 .ipa，用 SideStore 安装（My Apps → +）。若签名工具提示无法打开 ZIP，改用 -compat.ipa。"
+            echo "隧道版（WrapPin-Tunnel）自带回环隧道，不依赖代理软件，需要带 Network Extension 权限的证书；标准版（WrapPin-Standard）需要外部隧道。若签名工具提示无法打开 ZIP，改用 -compat.ipa。"
             echo
-            echo "SHA-256（unsigned）: \`${SHA}\`"
+            echo "SHA-256："
             echo
-            echo "SHA-256（compat）: \`${COMPAT_SHA}\`"
+            (cd "$RUNNER_TEMP/out" && shasum -a 256 *.ipa | awk '{print "- `" $2 "`: `" $1 "`"}')
             echo
             echo "Commit: ${GITHUB_SHA}"
           } > "$RUNNER_TEMP/notes.md"
           # One release per version; a new build replaces the previous one.
           gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
-          gh release create "$TAG" "$IPA" "$COMPAT" \
+          gh release create "$TAG" "$RUNNER_TEMP"/out/*.ipa \
             --target "$GITHUB_SHA" \
             --title "WrapPin 自用版 ${VERSION} (Build ${BUILD})" \
             --notes-file "$RUNNER_TEMP/notes.md" \
