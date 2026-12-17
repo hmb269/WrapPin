@@ -647,6 +647,12 @@ struct HomeView: View {
             SettingsView()
                 .environment(appModel)
         }
+        .onChange(of: appModel.pendingFavouritesFile, initial: true) { _, file in
+            guard file != nil else { return }
+            isShowingDeviceSetup = false
+            isShowingSettings = false
+            isShowingSavedPlaces = true
+        }
         .sheet(isPresented: $isShowingSavedPlaces) {
             SavedPlacesView(
                 favourites: appModel.favouriteLocations,
@@ -671,7 +677,9 @@ struct HomeView: View {
                 onDeleteHistory: appModel.removeFromHistory,
                 onClearFavourites: appModel.clearFavouriteLocations,
                 onClearHistory: appModel.clearLocationHistory,
-                onImportFavourites: { appModel.importFavourites($0) }
+                onImportFavourites: { appModel.importFavourites($0) },
+                pendingImportFile: appModel.pendingFavouritesFile,
+                onTakePendingImportFile: { appModel.pendingFavouritesFile = nil }
             )
         }
     }

@@ -31,6 +31,10 @@ struct WrapPinApp: App {
                     value: appModel.hasCompletedOnboarding
                 )
                 .onOpenURL { url in
+                    if url.isFileURL {
+                        appModel.pendingFavouritesFile = url
+                        return
+                    }
                     if ExternalActionCenter.shared.handle(url) { return }
                     appModel.handleOpenURL(url)
                 }

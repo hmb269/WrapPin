@@ -2,5 +2,5 @@
 // app, the Tunnel app and the Packet Tunnel extension all read these values;
 // an extension must carry the same version and build as the app embedding it.
 MARKETING_VERSION = 1.0.18
-CURRENT_PROJECT_VERSION = 72
-WRAPPIN_BUILD_TIMESTAMP = 2026-12-17T01:25:00Z
+CURRENT_PROJECT_VERSION = 73
+WRAPPIN_BUILD_TIMESTAMP = 2026-12-17T01:40:00Z

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct SavedPlacesView: View {
@@ -34,6 +35,8 @@ struct SavedPlacesView: View {
     let onClearFavourites: () -> Void
     let onClearHistory: () -> Void
     let onImportFavourites: ([LocationTarget]) -> FavouriteImportResult
+    let pendingImportFile: URL?
+    let onTakePendingImportFile: () -> Void
 
     var body: some View {
         NavigationStack {
@@ -156,6 +159,12 @@ struct SavedPlacesView: View {
                         }
 
                         Button {
+                            Task { await importClipboard() }
+                        } label: {
+                            Label("Import from Clipboard", systemImage: "doc.on.clipboard")
+                        }
+
+                        Button {
                             pastedLinks = ""
                             isPastingLinks = true
                         } label: {
@@ -179,6 +188,20 @@ struct SavedPlacesView: View {
                 allowedContentTypes: [.json, .plainText, .commaSeparatedText, .text]
             ) { url in
                 Task { await importFile(at: url) }
+            }
+            .onChange(of: pendingImportFile, initial: true) { _, file in
+                guard let file else { return }
+                onTakePendingImportFile()
+                isPastingLinks = false
+                Task {
+                    // Let this screen finish appearing, or the result alert is dropped.
+                    try? await Task.sleep(for: .milliseconds(700))
+                    await importFile(at: file)
+                    // Only clean up the copy iOS put in this app's inbox.
+                    if file.deletingLastPathComponent().lastPathComponent.hasSuffix("Inbox") {
+                        try? FileManager.default.removeItem(at: file)
+                    }
+                }
             }
             .sheet(isPresented: $isPastingLinks) {
                 pasteLinksSheet
@@ -275,10 +298,35 @@ struct SavedPlacesView: View {
             importMessage = String(localized: "The file could not be read.")
             return
         }
+        await importData(data)
+    }
+
+    private func importData(_ data: Data) async {
         isReadingImport = true
         let parsed = await FavouritesFile.locations(from: data)
         isReadingImport = false
         finishImport(parsed.locations, failed: parsed.failed)
+    }
+
+    /// Reads a copied favourites file, or copied text containing its contents
+    /// or map links.
+    private func importClipboard() async {
+        let pasteboard = UIPasteboard.general
+        for provider in pasteboard.itemProviders
+        where provider.hasItemConformingToTypeIdentifier(UTType.json.identifier) {
+            let data: Data? = await withCheckedContinuation { continuation in
+                _ = provider.loadDataRepresentation(
+                    forTypeIdentifier: UTType.json.identifier
+                ) { data, _ in
+                    continuation.resume(returning: data)
+                }
+            }
+            if let data {
+                await importData(data)
+                return
+            }
+        }
+        await importData(Data((pasteboard.string ?? "").utf8))
     }
 
     private func importText(_ text: String) async {

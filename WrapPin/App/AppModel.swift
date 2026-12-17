@@ -164,6 +164,11 @@ final class AppModel {
         }
     }
 
+    /// A favourites file another app handed over, waiting to be imported by
+    /// the saved places screen. This does not rely on the system file picker,
+    /// which can fail to return files to re-signed builds.
+    var pendingFavouritesFile: URL?
+
     /// Adds imported places after the current favourites, skipping duplicates.
     @discardableResult
     func importFavourites(_ targets: [LocationTarget]) -> FavouriteImportResult {

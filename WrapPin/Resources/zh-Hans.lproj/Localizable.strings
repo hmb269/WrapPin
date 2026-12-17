@@ -785,6 +785,7 @@
 "WrapPin Favourites" = "WrapPin 收藏";
 "Export Favourites" = "导出收藏";
 "Import from File" = "从文件导入";
+"Import from Clipboard" = "从剪贴板导入";
 "Paste Map Links" = "粘贴地图链接";
 "Import or Export Favourites" = "导入或导出收藏";
 "Import Favourites" = "导入收藏";
