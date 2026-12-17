@@ -100,12 +100,10 @@ final class LocalDeviceSessionCoordinator: NSObject {
     private(set) var phase: DeviceSessionPhase = .idle {
         didSet {
             guard phase != oldValue else { return }
-#if WRAPPIN_TUNNEL_EDITION
-            if phase == .idle {
-                BuiltInTunnelManager.shared.stopAfterSession()
-            }
-#endif
+            if phase == .idle { releaseBuiltInTunnel() }
             if case .failed = phase {
+                // A worker still clearing the location needs the tunnel.
+                if !workerIsRunning { releaseBuiltInTunnel() }
                 guard !terminalFailureReported else { return }
                 terminalFailureReported = true
                 let stage = terminalFailureStage
@@ -832,18 +830,18 @@ final class LocalDeviceSessionCoordinator: NSObject {
             if needsClearConfirmationNotification {
                 onPhaseChange?(phase)
             }
+            releaseBuiltInTunnel()
             return
         }
 
         if cancellationRequested {
             cancellationRequested = false
             if case .failure(let failure) = outcome, !failure.wasCancelled {
+                // Personal build: the connection is closed either way, which
+                // ends the simulation, so finish like a confirmed stop.
                 restorationStatus = String(localized: "Stop not confirmed; real location unverified")
                 clearPendingSession()
-                enterFailedPhase(
-                    NSLocalizedString(failure.message, comment: ""),
-                    stage: failure.stage ?? .locationUnknown
-                )
+                finishCancelledLocationSession()
                 return
             }
             if restorationDisplayStartDate != nil {
@@ -1142,6 +1140,22 @@ final class LocalDeviceSessionCoordinator: NSObject {
             guard let self, !self.workerIsRunning, self.phase == .stopping else { return }
             self.phase = .idle
         }
+    }
+
+    /// Frees the VPN slot for the user's proxy app once a session is over.
+    private func releaseBuiltInTunnel() {
+#if WRAPPIN_TUNNEL_EDITION
+        BuiltInTunnelManager.shared.stopAfterSession()
+#endif
+    }
+
+    /// The packet tunnel keeps running after WrapPin is swiped away. Stop one
+    /// left by an earlier launch unless a new session is already using it.
+    func releaseLeftoverTunnel() async {
+#if WRAPPIN_TUNNEL_EDITION
+        guard phase == .idle, pendingSession == nil, !workerIsRunning else { return }
+        await BuiltInTunnelManager.shared.stopLeftoverTunnel()
+#endif
     }
 
     private func startBuiltInTunnelForPendingSession() {

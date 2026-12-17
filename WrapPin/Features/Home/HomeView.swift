@@ -562,6 +562,11 @@ struct HomeView: View {
                 appModel.deviceSetupWasPresented()
             }
             await handlePendingExternalAction()
+            // Leave time for a Shortcuts action that launched WrapPin to arrive.
+            try? await Task.sleep(for: .seconds(2))
+            guard !Task.isCancelled, externalActions.pending == nil,
+                  !appModel.isStartingLocationSession else { return }
+            await appModel.deviceSession.releaseLeftoverTunnel()
         }
         .onChange(of: externalActions.sequence) { _, _ in
             Task { await handlePendingExternalAction() }
@@ -843,6 +848,10 @@ struct HomeView: View {
         guard case .paired = appModel.pairingStatus else {
             externalActions.reportError(String(localized: "Pair this iPhone in WrapPin before starting a simulation."))
             return
+        }
+        // "Stop, then start elsewhere" in one shortcut: let the stop finish.
+        for _ in 0..<60 where appModel.deviceSession.phase == .stopping {
+            try? await Task.sleep(for: .milliseconds(200))
         }
         guard appModel.interruptedSession == nil else {
             externalActions.reportError(String(localized: "Resolve the interrupted session first."))

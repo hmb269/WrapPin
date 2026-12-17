@@ -572,7 +572,7 @@ final class AppModel {
             let pairingRecord = try await pairingService.pairingRecordData()
             guard pendingLocationStartIdentifier == startIdentifier else { return }
             guard let pairingRecord else {
-                preserveRecoveryAfterFailure(stage: .locationPreparation, isStoppingOrRestoring: false)
+                discardRecoveryAfterFailure()
                 isStartingLocationSession = false
                 pendingSessionAnalyticsEvent = nil
                 pairingStatus = .notPaired
@@ -599,7 +599,7 @@ final class AppModel {
             )
         } catch {
             guard pendingLocationStartIdentifier == startIdentifier else { return }
-            preserveRecoveryAfterFailure(stage: .locationPreparation, isStoppingOrRestoring: false)
+            discardRecoveryAfterFailure()
             isStartingLocationSession = false
             if interruptedSession != nil { interruptedSessionError = error.localizedDescription }
             pendingSessionAnalyticsEvent = nil
@@ -761,7 +761,7 @@ final class AppModel {
             if deviceSession.didConfirmLocationClear {
                 clearConfirmedSessionRecovery()
             } else if activeSessionRecovery != nil {
-                preserveRecoveryAfterFailure(stage: nil, isStoppingOrRestoring: true)
+                discardRecoveryAfterFailure()
             }
             // Cancelling before any write does not resolve an older record.
             activeSessionRecovery = nil
@@ -809,11 +809,7 @@ final class AppModel {
                 clearConfirmedSessionRecovery()
                 return
             }
-            let wasStoppingOrRestoring = isRestoringInterruptedSession || isStoppingLocationSessionForRestoration
-            preserveRecoveryAfterFailure(
-                stage: deviceSession.lastFailureStage,
-                isStoppingOrRestoring: wasStoppingOrRestoring
-            )
+            discardRecoveryAfterFailure()
             isStartingLocationSession = false
             if interruptedSession != nil { interruptedSessionError = message }
             if isRestoringInterruptedSession || isStoppingLocationSessionForRestoration {
@@ -860,24 +856,14 @@ final class AppModel {
         pendingLocationStartIdentifier = nil
     }
 
-    private func preserveRecoveryAfterFailure(stage: FailureStage?, isStoppingOrRestoring: Bool) {
-        let recovery = SessionRecoveryPolicy.recordAfterFailure(
-            failureStage: stage,
-            existingUnconfirmedRecord: interruptedSession,
-            activeRecord: activeSessionRecovery,
-            pendingRecord: pendingSessionRecovery,
-            isStoppingOrRestoring: isStoppingOrRestoring,
-            didConfirmLocationClear: deviceSession.didConfirmLocationClear
-        )
-        if let recovery {
-            // Force-save the latest in-memory route point, bypassing the five-second throttle.
-            if let data = try? JSONEncoder().encode(recovery) {
-                preferences.set(data, forKey: Self.activeSessionRecoveryKey)
-            }
-            interruptedSession = recovery
-        } else {
-            clearActiveSessionRecovery()
-        }
+    /// Personal build: a session that failed or could not confirm stopping is
+    /// simply over. Its developer connection has closed, which ends the
+    /// simulation, so nothing is kept that would ask to resume or restore and
+    /// block the next start from Shortcuts.
+    private func discardRecoveryAfterFailure() {
+        interruptedSession = nil
+        interruptedSessionError = nil
+        preferences.removeObject(forKey: Self.activeSessionRecoveryKey)
         activeSessionRecovery = nil
         pendingSessionRecovery = nil
         pendingLocationStartIdentifier = nil

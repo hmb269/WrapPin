@@ -21,6 +21,7 @@ final class BuiltInTunnelManager: ObservableObject {
     private var keepRunningAfterSession = false
     private var startedForSession = false
     private var currentStartID: UUID?
+    private var isAwaitingConnection = false
 
     init() {
         localAddress = Self.normalizedLocalAddress(UserDefaults.standard.string(forKey: Self.localAddressKey) ?? "")
@@ -36,7 +37,7 @@ final class BuiltInTunnelManager: ObservableObject {
                     self.status = connection.status
                     // Stopped from iOS Settings: the manual keep-alive no longer applies.
                     if connection.status == .disconnected { self.keepRunningAfterSession = false }
-                    if self.isStarting && connection.status == .disconnected {
+                    if self.isAwaitingConnection && connection.status == .disconnected {
                         connection.fetchLastDisconnectError { error in
                             guard let error else { return }
                             Task { @MainActor in self.report(error, stage: "connect") }
@@ -99,7 +100,10 @@ final class BuiltInTunnelManager: ObservableObject {
     func startForSession() async -> Bool {
         guard !isStarting else { return false }
         isStarting = true
-        defer { isStarting = false }
+        defer {
+            isStarting = false
+            isAwaitingConnection = false
+        }
         let startID = UUID()
         currentStartID = startID
         lastError = nil
@@ -107,7 +111,17 @@ final class BuiltInTunnelManager: ObservableObject {
         await refresh()
         guard !Task.isCancelled, currentStartID == startID else { return false }
         guard lastError == nil else { return false }
-        if status == .connected { return true }
+        // A stop from the previous session may still be finishing.
+        for _ in 0..<30 where manager?.connection.status == .disconnecting {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard !Task.isCancelled, currentStartID == startID else { return false }
+        status = manager?.connection.status ?? .invalid
+        if status == .connected {
+            // Possibly left by an earlier launch: this session now owns it.
+            startedForSession = !keepRunningAfterSession
+            return true
+        }
         startedForSession = true
         await startTunnel(startID: startID)
         guard currentStartID == startID else { return false }
@@ -159,6 +173,7 @@ final class BuiltInTunnelManager: ObservableObject {
                 throw NSError(domain: NEVPNErrorDomain, code: 2)
             }
             guard !Task.isCancelled, currentStartID == startID else { return }
+            isAwaitingConnection = true
             try tunnel.connection.startVPNTunnel()
             status = tunnel.connection.status
             lastError = nil
@@ -180,6 +195,16 @@ final class BuiltInTunnelManager: ObservableObject {
         guard startedForSession, !keepRunningAfterSession else { return }
         currentStartID = nil
         startedForSession = false
+        manager?.connection.stopVPNTunnel()
+        status = manager?.connection.status ?? .invalid
+    }
+
+    /// Stops a tunnel that an earlier launch of WrapPin left running.
+    func stopLeftoverTunnel() async {
+        guard !isStarting, !startedForSession, !keepRunningAfterSession else { return }
+        await refresh()
+        guard !isStarting, !startedForSession, !keepRunningAfterSession else { return }
+        guard status == .connected || status == .connecting || status == .reasserting else { return }
         manager?.connection.stopVPNTunnel()
         status = manager?.connection.status ?? .invalid
     }

@@ -186,7 +186,7 @@ struct ToggleSavedPlaceIntent: AppIntent {
 
 struct IsSimulatingIntent: AppIntent {
     static let title: LocalizedStringResource = "Is Location Simulated"
-    static let description = IntentDescription("Returns true while WrapPin is simulating this iPhone's location, or when a previous simulation has not been restored yet. Use it with If in Shortcuts.")
+    static let description = IntentDescription("Returns true while WrapPin is simulating this iPhone's location. Use it with If in Shortcuts.")
     static let openAppWhenRun: Bool = false
 
     @MainActor

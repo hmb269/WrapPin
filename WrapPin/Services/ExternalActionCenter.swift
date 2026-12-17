@@ -49,12 +49,10 @@ final class ExternalActionCenter {
         isSimulating = simulating
     }
 
-    /// Whether this iPhone is (or may still be) using a simulated location.
-    /// Without a running AppModel, a saved recovery record means a session
-    /// was active and has not been confirmed as restored.
-    func currentSimulationState(preferences: UserDefaults = .standard) -> Bool {
-        if hasLiveState { return isSimulating }
-        return preferences.data(forKey: "activeSessionRecovery") != nil
+    /// Whether WrapPin is simulating a location. Closing WrapPin ends its
+    /// session, so without a running AppModel there is none.
+    func currentSimulationState() -> Bool {
+        hasLiveState && isSimulating
     }
 
     func submit(_ action: ExternalLocationAction) {
