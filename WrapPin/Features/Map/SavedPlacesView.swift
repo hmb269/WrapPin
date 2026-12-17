@@ -174,16 +174,11 @@ struct SavedPlacesView: View {
                     Button("Done") { dismiss() }
                 }
             }
-            .fileImporter(
+            .copyingFileImporter(
                 isPresented: $isImportingFile,
                 allowedContentTypes: [.json, .plainText, .commaSeparatedText, .text]
-            ) { result in
-                switch result {
-                case .success(let url):
-                    Task { await importFile(at: url) }
-                case .failure(let error):
-                    importMessage = error.localizedDescription
-                }
+            ) { url in
+                Task { await importFile(at: url) }
             }
             .sheet(isPresented: $isPastingLinks) {
                 pasteLinksSheet
@@ -249,7 +244,7 @@ struct SavedPlacesView: View {
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 } footer: {
-                    Text("Paste one map link or latitude,longitude per line. Apple Maps and Amap links, including short links, are supported. A name may come before the coordinates.")
+                    Text("Paste one map link or latitude,longitude per line. Apple Maps and Amap links, including short links, are supported. A name may come before the coordinates. The full text of an exported favourites file also works.")
                 }
             }
             .navigationTitle("Paste Map Links")
@@ -288,7 +283,7 @@ struct SavedPlacesView: View {
 
     private func importText(_ text: String) async {
         isReadingImport = true
-        let parsed = await FavouritesFile.locations(fromText: text)
+        let parsed = await FavouritesFile.locations(from: Data(text.utf8))
         isReadingImport = false
         isPastingLinks = false
         finishImport(parsed.locations, failed: parsed.failed)

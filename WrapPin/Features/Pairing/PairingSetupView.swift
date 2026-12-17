@@ -27,12 +27,10 @@ struct PairingSetupView: View {
                 }
             }
         }
-        .fileImporter(
+        .copyingFileImporter(
             isPresented: $isImporting,
-            allowedContentTypes: allowedPairingTypes,
-            allowsMultipleSelection: false
-        ) { result in
-            guard case .success(let urls) = result, let url = urls.first else { return }
+            allowedContentTypes: allowedPairingTypes
+        ) { url in
             Task { await appModel.importPairingRecord(from: url) }
         }
         .confirmationDialog(
